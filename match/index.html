@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>제압전 덱 이미지 매칭</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; background: #f4f6f9; color: #222; }
+  h1 { font-size: 20px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  button { padding: 6px 14px; cursor: pointer; }
+  button.primary { background: #2563eb; color: #fff; border: 0; border-radius: 4px; }
+  .entry { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 8px; margin: 6px 0; }
+  .entry img { max-width: 320px; max-height: 200px; display: block; margin-top: 6px; }
+  .stage { background: #fff; border: 1px solid #bbb; border-radius: 6px; padding: 10px; margin: 10px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin: 4px 0; }
+  .row > b { width: 52px; padding-top: 6px; }
+  .slot { display: flex; flex-direction: column; gap: 2px; }
+  .slot select { max-width: 180px; }
+  .locked { color: #666; font-size: 12px; }
+  #status { color: #444; margin: 8px 0; }
+  input[type=number] { width: 52px; }
+</style>
+</head>
+<body>
+<h1>제압전 덱 이미지 매칭</h1>
+<div class="bar">
+  <label>탭
+    <select id="tab">
+      <option value="expertg">EXPERT 공략</option>
+      <option value="hellg">HELL 공략</option>
+      <option value="expert">EXPERT</option>
+      <option value="hell">HELL</option>
+    </select>
+  </label>
+  <button id="addImage">이미지 추가</button>
+  <input type="file" id="imageFiles" accept="image/*" multiple hidden>
+  <button id="loadBase">기존 JSON 불러오기</button>
+  <input type="file" id="baseFile" accept=".json,application/json" hidden>
+  <span id="baseInfo"></span>
+  <button id="run" class="primary">매칭 실행</button>
+  <button id="apply" class="primary">덱 페이지에 적용</button>
+  <button id="download">JSON 다운로드</button>
+</div>
+<div id="status">준비 중…</div>
+<div id="entries"></div>
+<div id="results"></div>
+
+<script>
+  // DB 파일 위치. 비워두면 이 페이지와 같은 폴더에서 받는다.
+  // 트래픽을 줄이려면 jsDelivr 주소로 바꿔도 된다. 예:
+  // window.DB_BASE = "https://cdn.jsdelivr.net/gh/사용자/저장소@버전태그/";
+  
+  window.DB_BASE = "https://cdn.jsdelivr.net/gh/zard4253-ui/ggenedex@db-20261225/match/";
+  // 결과를 돌려보낼 덱 페이지 출처
+  window.ALLOWED_ORIGINS = ["https://ggene.dothome.co.kr"];
+</script>
+<script async src="https://docs.opencv.org/4.10.0/opencv.js"
+        onload="window.__cvLoaded && window.__cvLoaded()"></script>
+<script src="matcher.js"></script>
+</body>
+</html>
