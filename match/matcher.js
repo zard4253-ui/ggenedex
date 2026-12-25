@@ -376,7 +376,7 @@ function mergeBase(matched) {
     .map(Number).sort((a, b) => a - b);
   return nos.map((no) => {
     const b = baseBy[no], m = matchBy[no] || {};
-    const stage = { stage: no, memo: b ? b.memo || "" : "", opt: b ? b.opt || "" : "" };
+    const stage = { stage: no, memo: b ? b.memo || "" : "", uopt: b ? b.uopt || [] : [], popt: b ? b.popt || [] : [] };
     for (const [kind, sKey, mKey] of [["units", "us", "um"],
                                       ["pilots", null, "pm"]]) {
       stage[kind] = Array.from({ length: 5 }, (_, i) => {
@@ -468,7 +468,7 @@ function showStages(matched) {
     const frame = document.createElement("div");
     frame.className = "stage";
     frame.innerHTML = `<b>STAGE ${st.stage}</b>`;
-    const slots = { stage: st.stage, memo: st.memo, opt: st.opt || "", units: [], pilots: [] };
+    const slots = { stage: st.stage, memo: st.memo, uopt: st.uopt || [], popt: st.popt || [], units: [], pilots: [] };
     for (const [kind, label] of [["units", "유닛"], ["pilots", "파일럿"]]) {
       const row = document.createElement("div");
       row.className = "row";
@@ -507,7 +507,8 @@ function payload() {
       supporter: sup ? sup.id : "",
       ss: sup ? sup.stars : 3,
       memo: s.memo || "",
-      opt: s.opt || "",
+      uopt: s.uopt || [],
+      popt: s.popt || [],
     };
   });
   const out = { version: 1, tab: $("tab").value };
