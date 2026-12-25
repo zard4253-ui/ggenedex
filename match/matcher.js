@@ -15,6 +15,28 @@ let base = null;        // 기존 JSON (차 있는 칸 잠금)
 let entries = [];       // {file, url, start, end, hint, el}
 let stageSlots = [];    // [{stage, memo, units:[slot], pilots:[slot], supporter:slot}]
 let parentOrigin = null;
+let stageTags = null;   // stage-tags.json (스테이지별 출격 가능 태그)
+
+/* 탭/스테이지 범위에 허용되는 그룹 집합. 설정이 없으면 null(전부 허용).
+ * 유닛만 태그로 거르고 파일럿/서포터는 그대로 둔다.
+ * 범위가 여러 스테이지면 태그 합집합으로 거른다. */
+function allowedGroups(tab, start, end) {
+  if (!stageTags || !$("tagFilter").checked) return null;
+  const conf = stageTags[tab] ||
+    stageTags[tab.replace(/g$/, "")] || null;
+  if (!conf) return null;
+  const tags = new Set();
+  for (let s = start; s <= end; s++)
+    (conf[String(s)] || []).forEach((t) => tags.add(t));
+  if (!tags.size) return null;
+  const allowed = new Set();
+  DB.groups.forEach((grp, g) => {
+    if (grp.kind !== "units" ||
+        grp.items.some((it) => (it.tags || []).some((t) => tags.has(t))))
+      allowed.add(g);
+  });
+  return allowed;
+}
 
 function cvReady() {
   return new Promise((resolve) => {
@@ -42,6 +64,10 @@ async function loadDB() {
                                    { cache: "no-cache" })).json();
     version = man.version || "";
   } catch (e) { /* manifest 없어도 진행 */ }
+  try {
+    stageTags = await (await fetch("stage-tags.json",
+                                   { cache: "no-cache" })).json();
+  } catch (e) { stageTags = null; }
   const q = version ? "?v=" + encodeURIComponent(version) : "";
   const [bin, groups] = await Promise.all([
     fetch(baseUrl + "db.bin" + q).then((r) => {
@@ -111,7 +137,7 @@ function iou(a, b) {
   return inter / (a[2] * a[3] + b[2] * b[3] - inter);
 }
 
-async function matchImage(file, hint) {
+async function matchImage(file, hint, allowed) {
   const bmp = await createImageBitmap(file);
   const origW = bmp.width, origH = bmp.height;
   const scale = Math.min(2.5, Math.max(1, 1600 / origW));
@@ -155,7 +181,8 @@ async function matchImage(file, hint) {
   // 1단계: 후보 그룹 추리기
   const q1 = qOrder.slice(0, 700);
   const dbSubIdx = [];
-  for (let i = 0; i < DB.count; i += 2) dbSubIdx.push(i);
+  for (let i = 0; i < DB.count; i += 2)
+    if (!allowed || allowed.has(DB.owners[i])) dbSubIdx.push(i);
   const q1Mat = subMat(q1, qRow);
   const dbSubMat = subMat(dbSubIdx, dbRow);
   const m1 = knn(q1Mat, dbSubMat);
@@ -186,7 +213,8 @@ async function matchImage(file, hint) {
     if (candGroups.has(DB.owners[i])) candIdx.push(i);
   const useCand = candIdx.length >= 3000 && candIdx.length < DB.count;
   const trainIdx = useCand ? candIdx
-    : Array.from({ length: DB.count }, (_, i) => i);
+    : Array.from({ length: DB.count }, (_, i) => i)
+        .filter((i) => !allowed || allowed.has(DB.owners[i]));
 
   // 2단계: 후보에만 전수 대조
   const qMat = subMat(qOrder, qRow);
@@ -619,7 +647,8 @@ async function runMatch() {
       status(`매칭 중 (${i + 1}/${entries.length}): ${e.file.name} ` +
              `(스테이지 ${e.start}~${e.end})`);
       await new Promise((r) => setTimeout(r, 30));
-      const { dets, w, h } = await matchImage(e.file, e.hint);
+      const allowed = allowedGroups($("tab").value, e.start, e.end);
+      const { dets, w, h } = await matchImage(e.file, e.hint, allowed);
       const stages = groupStages(dets, e.end - e.start + 1, w, h);
       stages.forEach((st, j) => matched.push([e.start + j, st]));
     }

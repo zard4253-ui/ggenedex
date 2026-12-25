@@ -76,7 +76,8 @@ async function fetchItems() {
       const src = a.thum || a.portrait || a.thumbnail;
       if (a.id && a.name && src)
         items.push({ kind, id: String(a.id), name: a.name,
-                     rarity: a.rarity || "", role: a.role || "", src });
+                     rarity: a.rarity || "", role: a.role || "",
+                     tags: (a.tags || []).filter((t) => typeof t === "string"), src });
     }
   }
   let supArr = null, supSrc = "";
@@ -97,7 +98,8 @@ async function fetchItems() {
       const src = a.thum || a.portrait || a.thumbnail;
       if (a.id && a.name && src)
         items.push({ kind: "supporters", id: String(a.id), name: a.name,
-                     rarity: a.rarity || "", role: a.role || "", src });
+                     rarity: a.rarity || "", role: a.role || "",
+                     tags: (a.tags || []).filter((t) => typeof t === "string"), src });
     }
     log(`서포터 ${supArr.length}개 (${supSrc})`);
   }
@@ -181,7 +183,7 @@ async function build() {
       groupMeta.push({
         kind: g[0].kind, icon_w: icon.w, icon_h: icon.h,
         items: g.map((x) => ({ id: x.id, name: x.name,
-                               rarity: x.rarity, role: x.role }))
+                               rarity: x.rarity, role: x.role, tags: x.tags || [] }))
           .sort((a, b) => (RARITY[b.rarity] || 0) - (RARITY[a.rarity] || 0)),
       });
       des.delete(); kps.delete();

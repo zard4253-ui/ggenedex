@@ -65,7 +65,7 @@ def build(out_dir):
             "icon_w": int(img.shape[1]), "icon_h": int(img.shape[0]),
             "items": sorted(
                 ({"id": x["id"], "name": x["name"], "rarity": x["rarity"],
-                  "role": x["role"]} for x in g),
+                  "role": x["role"], "tags": x.get("tags", [])} for x in g),
                 key=lambda x: -core.RARITY_ORDER.get(x["rarity"], 0)),
         })
     descriptors = np.vstack(descs).astype(np.uint8)
