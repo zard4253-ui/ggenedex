@@ -199,11 +199,15 @@ async function build() {
     const descBytes = new Uint8Array(bin, off, count * descSize);
     descChunks.forEach((chunk, i) => descBytes.set(chunk, i * descSize));
     off += count * descSize;
-    new Uint16Array(bin, off, count).set(owners);
+    /* descSize(61)가 홀수라 off가 홀수가 될 수 있어 Uint16Array를
+     * 직접 얹으면 정렬 오류가 난다. 바이트로 복사한다. */
+    new Uint8Array(bin, off, count * 2)
+      .set(new Uint8Array(new Uint16Array(owners).buffer));
     off += count * 2;
-    new Uint16Array(bin, off, count * 2).set(kpXY);
+    new Uint8Array(bin, off, count * 4)
+      .set(new Uint8Array(new Uint16Array(kpXY).buffer));
 
-    const version = new Date().toISOString().slice(0, 10);
+    const version = new Date().toISOString().replace(/[:.]/g, "-");
     download("db.bin", new Blob([bin], { type: "application/octet-stream" }));
     download("groups.json", new Blob(
       [JSON.stringify(groupMeta)], { type: "application/json" }));

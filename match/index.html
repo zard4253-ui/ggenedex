@@ -49,14 +49,14 @@
 <script>
   // DB 파일 위치. 비워두면 이 페이지와 같은 폴더에서 받는다.
   // 트래픽을 줄이려면 jsDelivr 주소로 바꿔도 된다. 예:
-  // window.DB_BASE = "https://cdn.jsdelivr.net/gh/사용자/저장소@버전태그/";
-  
-  window.DB_BASE = "https://cdn.jsdelivr.net/gh/zard4253-ui/ggenedex@db-20261225/match/";
+  // DB 파일은 jsDelivr(@main)에서 받는다. manifest는 같은 폴더에서 읽어
+  // 버전으로 캐시를 깨므로, DB 갱신 때 이 파일은 건드릴 필요 없다.
+  window.DB_BASE = "https://cdn.jsdelivr.net/gh/zard4253-ui/ggenedex@main/match/";
   // 결과를 돌려보낼 덱 페이지 출처
   window.ALLOWED_ORIGINS = ["https://ggene.dothome.co.kr"];
 </script>
 <script async src="https://docs.opencv.org/4.10.0/opencv.js"
         onload="window.__cvLoaded && window.__cvLoaded()"></script>
-<script src="matcher.js"></script>
+<script src="matcher.js?v=3"></script>
 </body>
 </html>

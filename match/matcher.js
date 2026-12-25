@@ -35,7 +35,10 @@ async function loadDB() {
   status("특징점 DB 받는 중… (처음 한 번만 오래 걸립니다)");
   let version = "";
   try {
-    const man = await (await fetch(baseUrl + "manifest.json",
+    /* manifest는 같은 폴더(Pages)에서 읽는다. 커밋하면 바로 반영되고,
+     * 버전이 바뀌면 아래 ?v= 때문에 jsDelivr 캐시도 새로 받는다.
+     * 그래서 DB 갱신 때 릴리즈/태그/index 수정이 필요 없다. */
+    const man = await (await fetch("manifest.json",
                                    { cache: "no-cache" })).json();
     version = man.version || "";
   } catch (e) { /* manifest 없어도 진행 */ }
