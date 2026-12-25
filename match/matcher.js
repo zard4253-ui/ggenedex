@@ -129,26 +129,86 @@ async function matchImage(file, hint) {
   src.delete(); gray.delete();
   if (qdes.rows < 10) { qdes.delete(); return { dets: [], w: origW, h: origH }; }
 
-  const dbMat = cv.matFromArray(DB.count, DB.descSize, cv.CV_8U,
-                                DB.descriptors);
-  const bf = new cv.BFMatcher(cv.NORM_HAMMING);
-  const matches = new cv.DMatchVectorVector();
-  bf.knnMatch(qdes, dbMat, matches, 2);
-  dbMat.delete(); qdes.delete();
-
+  /* 속도: 전수 대조(쿼리 수천 × DB 21만)가 병목이라 2단계로 나눈다.
+   * 1단계: 강한 쿼리 700개 × DB 절반(격행)으로 후보 그룹 160개를 추리고
+   * 2단계: 쿼리 전체(최대 2000개)를 후보 그룹 특징점에만 대조한다. */
   const tokens = hintTokens(hint);
+  const qOrder = Array.from({ length: qdes.rows }, (_, i) => i)
+    .sort((a, b) => kps.get(b).response - kps.get(a).response)
+    .slice(0, 2000);
+  const subMat = (rows, getRow) => {
+    const data = new Uint8Array(rows.length * DB.descSize);
+    rows.forEach((r, i) =>
+      data.set(getRow(r), i * DB.descSize));
+    return cv.matFromArray(rows.length, DB.descSize, cv.CV_8U, data);
+  };
+  const qRow = (i) => qdes.ucharPtr(i, 0).slice(0, DB.descSize);
+  const dbRow = (i) => DB.descriptors.subarray(
+    i * DB.descSize, (i + 1) * DB.descSize);
+  const bf = new cv.BFMatcher(cv.NORM_HAMMING);
+  const knn = (qMat, tMat) => {
+    const ms = new cv.DMatchVectorVector();
+    bf.knnMatch(qMat, tMat, ms, 2);
+    return ms;
+  };
+
+  // 1단계: 후보 그룹 추리기
+  const q1 = qOrder.slice(0, 700);
+  const dbSubIdx = [];
+  for (let i = 0; i < DB.count; i += 2) dbSubIdx.push(i);
+  const q1Mat = subMat(q1, qRow);
+  const dbSubMat = subMat(dbSubIdx, dbRow);
+  const m1 = knn(q1Mat, dbSubMat);
+  q1Mat.delete(); dbSubMat.delete();
+  const vote1 = new Map();
+  for (let i = 0; i < m1.size(); i++) {
+    const pair = m1.get(i);
+    if (pair.size() < 2) continue;
+    const m = pair.get(0), n = pair.get(1);
+    if (m.distance >= 0.85 * n.distance) continue;
+    const g = DB.owners[dbSubIdx[m.trainIdx]];
+    vote1.set(g, (vote1.get(g) || 0) + 1 - m.distance / 128);
+  }
+  m1.delete();
+  const candGroups = new Set([...vote1.entries()]
+    .sort((a, b) => b[1] - a[1]).slice(0, 160).map(([g]) => g));
+  if (tokens.length) {  // 힌트 그룹은 후보에 강제 포함
+    let added = 0;
+    DB.groups.forEach((grp, g) => {
+      if (added < 40 && !candGroups.has(g) &&
+          grp.items.some((it) => hintMatch(it.name, tokens))) {
+        candGroups.add(g); added++;
+      }
+    });
+  }
+  const candIdx = [];
+  for (let i = 0; i < DB.count; i++)
+    if (candGroups.has(DB.owners[i])) candIdx.push(i);
+  const useCand = candIdx.length >= 3000 && candIdx.length < DB.count;
+  const trainIdx = useCand ? candIdx
+    : Array.from({ length: DB.count }, (_, i) => i);
+
+  // 2단계: 후보에만 전수 대조
+  const qMat = subMat(qOrder, qRow);
+  const tMat = subMat(trainIdx, dbRow);
+  const matches = knn(qMat, tMat);
+  qMat.delete(); tMat.delete(); qdes.delete();
+
   const byGroup = new Map();  // group -> [{qx,qy,tx,ty,dist}]
   for (let i = 0; i < matches.size(); i++) {
     const pair = matches.get(i);
     if (pair.size() < 2) continue;
     const m = pair.get(0), n = pair.get(1);
-    if (m.distance >= 0.85 * n.distance) continue;
-    const g = DB.owners[m.trainIdx];
-    const kp = kps.get(m.queryIdx);
+    const tIdx = trainIdx[m.trainIdx];
+    const g = DB.owners[tIdx];
+    // 후보 안에서는 2등이 같은 그룹일 수 있어 그 경우 비율 검사를 면제
+    if (m.distance >= 0.85 * n.distance &&
+        DB.owners[trainIdx[n.trainIdx]] !== g) continue;
+    const kp = kps.get(qOrder[m.queryIdx]);
     if (!byGroup.has(g)) byGroup.set(g, []);
     byGroup.get(g).push({
       qx: kp.pt.x / scale, qy: kp.pt.y / scale,
-      tx: DB.kpXY[m.trainIdx * 2], ty: DB.kpXY[m.trainIdx * 2 + 1],
+      tx: DB.kpXY[tIdx * 2], ty: DB.kpXY[tIdx * 2 + 1],
       dist: m.distance,
     });
   }
