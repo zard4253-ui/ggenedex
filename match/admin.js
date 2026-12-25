@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 const log = (msg) => { $("log").textContent += msg + "\n"; };
 const REPO = "zard4253-ui/ggenedex";
 const CDN = `https://cdn.jsdelivr.net/gh/${REPO}/`;
+const SUPPORT_URL = "https://ggene.dothome.co.kr/Rawsupport.js";
 const RARITY = { UR: 5, SSR: 4, SR: 3, R: 2, N: 1 };
 
 function cvReady() {
@@ -49,6 +50,22 @@ function parseJsArray(text) {
   return JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1));
 }
 
+/* 서포터 데이터는 관리자가 직접 넣는 고정 주소에서 받는다.
+ * dothome은 CORS 헤더가 없어 fetch가 막히므로 script 태그로 불러온다
+ * (파일 안의 const rawsupport를 읽음). */
+function loadSupporters() {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = SUPPORT_URL + "?t=" + Date.now();
+    s.onload = () => {
+      try { resolve((0, eval)("rawsupport")); }
+      catch (e) { reject(new Error("rawsupport 변수를 찾지 못함")); }
+    };
+    s.onerror = () => reject(new Error(SUPPORT_URL + " 로드 실패"));
+    document.head.appendChild(s);
+  });
+}
+
 async function fetchItems() {
   const urls = await latestDataUrls();
   const items = [];
@@ -62,18 +79,27 @@ async function fetchItems() {
                      rarity: a.rarity || "", role: a.role || "", src });
     }
   }
+  let supArr = null, supSrc = "";
   const supFile = $("supportFile").files[0];
   if (supFile) {
-    const arr = parseJsArray(await supFile.text());
-    for (const a of arr) {
+    supArr = parseJsArray(await supFile.text());
+    supSrc = supFile.name;
+  } else {
+    try {
+      supArr = await loadSupporters();
+      supSrc = SUPPORT_URL;
+    } catch (e) {
+      log("서포터 데이터를 받지 못해 서포터는 DB에서 빠집니다: " + e.message);
+    }
+  }
+  if (supArr) {
+    for (const a of supArr) {
       const src = a.thum || a.portrait || a.thumbnail;
       if (a.id && a.name && src)
         items.push({ kind: "supporters", id: String(a.id), name: a.name,
                      rarity: a.rarity || "", role: a.role || "", src });
     }
-    log(`서포터 ${arr.length}개 (${supFile.name})`);
-  } else {
-    log("서포터 파일이 없어 서포터는 DB에서 빠집니다.");
+    log(`서포터 ${supArr.length}개 (${supSrc})`);
   }
   const seen = new Set();
   return items.filter((it) => {
