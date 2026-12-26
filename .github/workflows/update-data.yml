@@ -1,0 +1,108 @@
+name: update-data
+
+# Manual only: Actions tab -> update-data -> Run workflow.
+# No schedule. Press it after checking that ggendb has new data.
+on:
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: "상세 캐시 무시하고 전부 다시 받기 (느림, 기존 유닛 스탯 변경 반영)"
+        type: boolean
+        default: false
+      fetch_mode:
+        description: "수집 방식 (auto: requests 실패 시 브라우저로 자동 전환)"
+        type: choice
+        options: [auto, requests, browser]
+        default: auto
+      date_override:
+        description: "파일명 날짜 MMDD (비우면 오늘 KST)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GGENDB_MODE: ${{ inputs.fetch_mode }}
+      GGENDB_FULL_REFRESH: ${{ inputs.full_refresh && '1' || '0' }}
+      GGENDB_COOKIE: ${{ secrets.GGENDB_COOKIE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: parsers/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          pip install -r parsers/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      # Raw detail cache: incremental runs only fetch new units/pilots.
+      # full_refresh ignores it. Cache is best-effort; a miss just means
+      # a slower full collection.
+      - name: Restore raw cache
+        uses: actions/cache/restore@v4
+        with:
+          path: parsers/02_raw_data
+          key: ggendb-raw-${{ github.run_id }}
+          restore-keys: ggendb-raw-
+
+      - name: Parse units + weapons
+        working-directory: parsers
+        run: python unit_pipeline.py
+
+      - name: Parse pilots
+        working-directory: parsers
+        run: python pilot_pipeline.py --refresh-list
+
+      - name: Parse supporters
+        working-directory: parsers
+        run: python supporter_pipeline.py
+
+      - name: Save raw cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: parsers/02_raw_data
+          key: ggendb-raw-${{ github.run_id }}
+
+      - name: Validate and publish dated files
+        id: publish
+        run: |
+          DATE_ARG=""
+          if [ -n "${{ inputs.date_override }}" ]; then
+            DATE_ARG="--date ${{ inputs.date_override }}"
+          fi
+          python parsers/publish.py $DATE_ARG | tee publish.log
+          grep -q "^CHANGED: (none)" publish.log && echo "changed=false" >> "$GITHUB_OUTPUT" || echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Commit data update
+        if: steps.publish.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add units_kr*.js weapons_kr*.js pilot*.js Rawsupport.js
+          DATE=$(TZ=Asia/Seoul date +%m%d)
+          git commit -m "data: ${DATE} 유닛/무장/파일럿/서포터 업데이트"
+          git push
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### update-data 결과"
+            echo '```'
+            cat publish.log 2>/dev/null || echo "(publish 단계까지 못 감 - 위 로그 확인)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
